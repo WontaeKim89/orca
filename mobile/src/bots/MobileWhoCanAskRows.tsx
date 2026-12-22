@@ -2,7 +2,7 @@
 // swipe, so no row carries loose text buttons.
 import { useRef, useState, type ReactNode } from 'react'
 import { Image, View, type HostInstance } from 'react-native'
-import { Bot, Eye, UserMinus, UserPlus, UserRound, X, type LucideIcon } from 'lucide-react-native'
+import { Eye, UserMinus, UserPlus, UserRound, X, type LucideIcon } from 'lucide-react-native'
 import type { BotMember } from '../../../src/shared/bot-types'
 import { botMemberAvatarUrl } from '../../../src/shared/bots/bot-member-avatar-url'
 import { connectorAskerInitials } from '../../../src/shared/connectors/connector-message-asker-view'
@@ -11,6 +11,7 @@ import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-a
 import { LIST_FACE_INSET, LIST_FACE_SLOT, ListRow } from '../components/list/ListGroup'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
+import { HomeBotIcon } from '../home/tabs/home-tab-icons'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { PrCommentAvatar } from '../source-control/review/pull-request/comments/PrCommentAvatar'
 import { radii, type } from '../theme/mobile-theme'
@@ -37,7 +38,7 @@ export function MobilePersonFace(props: {
   id: string
   name: string
   picture?: string
-  mark?: LucideIcon
+  mark?: LucideIcon | typeof HomeBotIcon
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -78,7 +79,7 @@ export function MobileWhoCanAskMemberFace({ member }: { member: BotMember }) {
       id={member.id}
       name={whoCanAskName(member)}
       picture={botMemberAvatarUrl(member) ?? undefined}
-      mark={member.kind === 'app' ? Bot : undefined}
+      mark={member.kind === 'app' ? HomeBotIcon : undefined}
     />
   )
 }
