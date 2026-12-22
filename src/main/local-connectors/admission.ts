@@ -1,6 +1,7 @@
 // Shared desktop connector admission: authorization, paused/not-allowed cooldowns, teammate buffer, and mention/thread rules.
 import { botMemberSource, type Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import { LocalBotAsks } from './bot-asks'
 import { botPausedSentence } from '../../shared/connectors/connector-failure-copy'
 import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
 
@@ -31,6 +32,8 @@ export type InboundMessage = {
   readonly addressedToOther?: boolean
   readonly bufferTeammate?: boolean
   readonly botSenderId?: string | null
+  /** The same for every message of one conversation, from its first; bots are capped by it. */
+  readonly conversationId?: string
 }
 
 export const NOTICE_COOLDOWN_MS = 60 * 60 * 1_000
@@ -137,6 +140,7 @@ function deletePrefixed(map: Map<string, unknown>, prefix: string): void {
 }
 
 export class LocalConnectorAdmission {
+  private readonly botAsks = new LocalBotAsks()
   private readonly noticeSentAt = new Map<string, number>()
   private readonly teammateLines = new Map<string, LocalConnectorContextLine[]>()
 
@@ -166,6 +170,7 @@ export class LocalConnectorAdmission {
 
   clearAccount(accountId: string): void {
     const prefix = `${accountId}:`
+    this.botAsks.clear(prefix)
     deletePrefixed(this.noticeSentAt, prefix)
     deletePrefixed(this.teammateLines, prefix)
   }
@@ -183,11 +188,13 @@ export class LocalConnectorAdmission {
     const inBoundThread = isGroup && Boolean(place.threadId)
     if (
       !author.id ||
-      author.fromBot ||
       (botSenderId && author.id === botSenderId) ||
       (isGroup && !inBoundThread && !mentioned)
     ) {
       return IGNORED
+    }
+    if (author.fromBot) {
+      return this.evaluateBot(bot, ownerId, msg, now)
     }
     const personalRole = localSenderRole(bot, this.source, accountId, ownerId, author.id)
     const rawRole =
@@ -223,7 +230,34 @@ export class LocalConnectorAdmission {
     if (!hasContent) {
       return { kind: 'no_content', role }
     }
+    this.botAsks.personAsked(msg)
     return this.admit(accountId, place.threadId, role)
+  }
+
+  // Another bot asks as itself, as on Slack: only in a group, by naming this bot, and only when it is
+  // on Who can ask. Never the owner; a refusal says nothing, since an answer could start a loop.
+  private evaluateBot(
+    bot: ChatBot,
+    ownerId: string | null | undefined,
+    msg: InboundMessage,
+    now: number
+  ): AdmissionDecision {
+    const { accountId, author, place } = msg
+    if (
+      this.options.ownerOnly ||
+      place.kind !== 'group' ||
+      !msg.mentioned ||
+      msg.hasContent === false ||
+      bot.paused ||
+      author.id === ownerId ||
+      localSenderRole(bot, this.source, accountId, null, author.id) === null
+    ) {
+      return IGNORED
+    }
+    if (!this.botAsks.take(msg, now)) {
+      return IGNORED
+    }
+    return this.admit(accountId, place.threadId, 'member')
   }
 
   private takeNotice(
